@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>航天测运控公式计算器</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: #f0f4f8; color: #1a202c; }
+  header { background: linear-gradient(135deg, #0f3460, #16537e); color: #fff; padding: 16px 24px; }
+  header h1 { font-size: 20px; }
+  header p { font-size: 12px; opacity: .85; margin-top: 4px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; background: #fff; padding: 10px 16px; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; z-index: 10; }
+  .tab { padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; background: #edf2f7; border: none; }
+  .tab.active { background: #0f3460; color: #fff; }
+  main { max-width: 900px; margin: 20px auto; padding: 0 16px; }
+  .panel { display: none; background: #fff; border-radius: 10px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .panel.active { display: block; }
+  h2 { font-size: 17px; margin-bottom: 4px; color: #0f3460; }
+  .desc { font-size: 12px; color: #718096; margin-bottom: 16px; line-height: 1.6; }
+  .formula { background: #f7fafc; border-left: 3px solid #3182ce; padding: 10px 14px; font-family: "Cambria Math", serif; font-size: 14px; margin-bottom: 18px; border-radius: 4px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 12px; color: #4a5568; margin-bottom: 4px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e0; border-radius: 6px; font-size: 14px; }
+  button { margin-top: 16px; padding: 10px 22px; background: #3182ce; color: #fff; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; }
+  button:hover { background: #2b6cb0; }
+  .result { margin-top: 18px; padding: 16px; background: #f0fff4; border: 1px solid #9ae6b4; border-radius: 8px; font-size: 14px; line-height: 2; display: none; }
+  .result .row { display: flex; justify-content: space-between; border-bottom: 1px dashed #e2e8f0; padding: 4px 0; }
+  .result .row:last-child { border: none; }
+  .result .val { font-weight: 600; color: #22543d; }
+  .hint { font-size: 11px; color: #a0aec0; margin-top: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛰️ 航天测运控公式计算器</h1>
+  <p>轨道力学 · 开普勒 · 测控链路 · 可视弧段 · 时间系统 — 精准计算</p>
+</header>
+
+<div class="tabs" id="tabs"></div>
+
+<main>
+  <!-- ========== 轨道基础 ========== -->
+  <div class="panel" data-panel="orbit">
+    <h2>轨道基础</h2>
+    <p class="desc">由半长轴 a 计算周期、圆轨道速度、任意点速度（vis-viva）、逃逸速度。μ 默认取地球 GM = 3.986004418e14 m³/s²。</p>
+    <div class="formula">T = 2π√(a³/μ) ・ v_c = √(μ/a) ・ v_esc = √(2μ/a) ・ v(r) = √(μ(2/r − 1/a))</div>
+    <div class="grid">
+      <div><label>半长轴 a (km)</label><input id="o_a" type="number" value="6871"></div>
+      <div><label>偏心率 e（圆轨道填0）</label><input id="o_e" type="number" value="0" step="0.01"></div>
+      <div><label>近地点 r_p (km)</label><input id="o_rp" type="number" value="6871"></div>
+      <div><label>远地点 r_a (km)</label><input id="o_ra" type="number" value="6871"></div>
+    </div>
+    <button onclick="calcOrbit()">计算</button>
+    <div class="result" id="o_res"></div>
+  </div>
+
+  <!-- ========== 开普勒方程 ========== -->
+  <div class="panel" data-panel="kepler">
+    <h2>开普勒方程求解（真近点角）</h2>
+    <p class="desc">输入平近点角 M 和偏心率 e，牛顿迭代解 E = M + e·sinE，再求真近点角 ν。</p>
+    <div class="formula">E − e·sinE = M ・ ν = 2·atan2(√(1+e)·sin(E/2), √(1−e)·cos(E/2))</div>
+    <div class="grid">
+      <div><label>平近点角 M (度)</label><input id="k_M" type="number" value="30"></div>
+      <div><label>偏心率 e</label><input id="k_e" type="number" value="0.1" step="0.01"></div>
+    </div>
+    <button onclick="calcKepler()">计算</button>
+    <div class="result" id="k_res"></div>
+  </div>
+
+  <!-- ========== 测控链路 ========== -->
+  <div class="panel" data-panel="link">
+    <h2>测控链路预算</h2>
+    <p class="desc">自由空间损耗 FSPL、接收功率、载噪比 C/N0、多普勒频移。默认地球。</p>
+    <div class="formula">FSPL(dB) = 20log₁₀(d) + 20log₁₀(f) − 147.55 ・ C/N₀ = P_t + G_t + G_r − FSPL − L_other − k(T₀)</div>
+    <div class="grid">
+      <div><label>发射功率 P_t (dBW)</label><input id="l_pt" type="number" value="10"></div>
+      <div><label>发射天线增益 G_t (dBi)</label><input id="l_gt" type="number" value="3"></div>
+      <div><label>接收天线增益 G_r (dBi)</label><input id="l_gr" type="number" value="40"></div>
+      <div><label>链路距离 d (km)</label><input id="l_d" type="number" value="2000"></div>
+      <div><label>载波频率 f (MHz)</label><input id="l_f" type="number" value="2200"></div>
+      <div><label>其他损耗 L_other (dB)</label><input id="l_lo" type="number" value="3"></div>
+      <div><label>接收系统噪声温度 T (K)</label><input id="l_T" type="number" value="300"></div>
+      <div><label>径向速度 v_r (km/s, 靠近为正)</label><input id="l_vr" type="number" value="6"></div>
+    </div>
+    <button onclick="calcLink()">计算</button>
+    <div class="result" id="l_res"></div>
+  </div>
+
+  <!-- ========== 可视弧段 ========== -->
+  <div class="panel" data-panel="visible">
+    <h2>地面站可视弧段</h2>
+    <p class="desc">给定轨道高度 h、地面站最小仰角 ε_min，计算最大地心角、斜距、过境时长。</p>
+    <div class="formula">cos(θ_max) = (R/(R+h))·cos(ε_min) − sin(ε_min)·√(1 − (R/(R+h))²·cos²ε) ・ 弧段时长 = 2·θ_max/ω</div>
+    <div class="grid">
+      <div><label>轨道高度 h (km)</label><input id="v_h" type="number" value="500"></div>
+      <div><label>最小仰角 ε_min (度)</label><input id="v_em" type="number" value="5"></div>
+    </div>
+    <p class="hint">R = 6371 km，轨道角速度 ω 由高度自动计算。</p>
+    <button onclick="calcVisible()">计算</button>
+    <div class="result" id="v_res"></div>
+  </div>
+
+  <!-- ========== 轨道六根数转换 ========== -->
+  <div class="panel" data-panel="coe">
+    <h2>轨道六根数 ⇄ 位置速度矢量</h2>
+    <p class="desc">双向转换：coe2rv（根数→r/v，J2000地心惯性系）、rv2coe（r/v→根数）。角度归一化到 [0,360°)。</p>
+    <div class="formula">h = r×v ・ e = (v×h)/μ − r̂ ・ i = acos(h_z/|h|) ・ Ω = acos(−h_y/|h|sin i) ・ ω = acos((n·e)/(|n||e|)) ・ ν = acos(e·r/(|e||r|))</div>
+
+    <h3 style="margin:14px 0 8px;font-size:14px;color:#0f3460;">① 根数 → 位置速度 (coe2rv)</h3>
+    <div class="grid">
+      <div><label>半长轴 a (km)</label><input id="c_a" type="number" value="7000"></div>
+      <div><label>偏心率 e</label><input id="c_e" type="number" value="0.001" step="0.0001"></div>
+      <div><label>轨道倾角 i (度)</label><input id="c_i" type="number" value="55"></div>
+      <div><label>升交点赤经 Ω (度)</label><input id="c_OM" type="number" value="100"></div>
+      <div><label>近地点幅角 ω (度)</label><input id="c_w" type="number" value="90"></div>
+      <div><label>真近点角 ν (度)</label><input id="c_nu" type="number" value="0"></div>
+    </div>
+    <button onclick="calcCoe2rv()">计算 coe2rv</button>
+
+    <h3 style="margin:20px 0 8px;font-size:14px;color:#0f3460;">② 位置速度 → 根数 (rv2coe)</h3>
+    <div class="grid">
+      <div><label>r_x (km)</label><input id="c_rx" type="number" value="0"></div>
+      <div><label>r_y (km)</label><input id="c_ry" type="number" value="6995"></div>
+      <div><label>r_z (km)</label><input id="c_rz" type="number" value="0"></div>
+      <div><label>v_x (km/s)</label><input id="c_vx" type="number" value="-7.546"></div>
+      <div><label>v_y (km/s)</label><input id="c_vy" type="number" value="0"></div>
+      <div><label>v_z (km/s)</label><input id="c_vz" type="number" value="0"></div>
+    </div>
+    <button onclick="calcRv2coe()">计算 rv2coe</button>
+    <div class="result" id="c_res"></div>
+  </div>
+
+  <!-- ========== 轨道预报 ========== -->
+  <div class="panel" data-panel="propagate">
+    <h2>轨道预报（平运动传播）</h2>
+    <p class="desc">给定 t₀ 时刻六根数和时间偏移 Δt，按二体平运动传播到目标时刻。忽略摄动，适合短弧（&lt; 1圈）。</p>
+    <div class="formula">n = √(μ/a³) ・ M(t) = M₀ + n·Δt ・ 解 Kepler: E → ν → r/v</div>
+    <div class="grid">
+      <div><label>半长轴 a (km)</label><input id="p_a" type="number" value="7000"></div>
+      <div><label>偏心率 e</label><input id="p_e" type="number" value="0.001" step="0.0001"></div>
+      <div><label>倾角 i (度)</label><input id="p_i" type="number" value="55"></div>
+      <div><label>升交点赤经 Ω (度)</label><input id="p_om" type="number" value="100"></div>
+      <div><label>近地点幅角 ω (度)</label><input id="p_w" type="number" value="90"></div>
+      <div><label>平近点角 M₀ (度)</label><input id="p_m0" type="number" value="0"></div>
+      <div><label>时间偏移 Δt (秒)</label><input id="p_dt" type="number" value="300"></div>
+    </div>
+    <button onclick="calcPropagate()">计算</button>
+    <div class="result" id="p_res"></div>
+  </div>
+
+  <!-- ========== 坐标转换 ========== -->
+  <div class="panel" data-panel="coord">
+    <h2>坐标转换 ECI ⇄ ECEF</h2>
+    <p class="desc">J2000 惯性系(ECI) ↔ 地固系(ECEF)，基于格林尼治恒星时 GST。输入 UTC 日期。</p>
+    <div class="formula">θ_GST = 280.46061837° + 360.98564736629°·(JD − 2451545.0) ・ R₃(−θ_GST)</div>
+    <div class="grid">
+      <div><label>年</label><input id="c_y" type="number" value="2026"></div>
+      <div><label>月</label><input id="c_m" type="number" value="12"></div>
+      <div><label>日</label><input id="c_d" type="number" value="13"></div>
+      <div><label>UTC 时:分:秒</label><input id="c_hms" type="text" value="4:00:00"></div>
+      <div><label>r_ECI_x (km)</label><input id="c_rx2" type="number" value="-3950.084"></div>
+      <div><label>r_ECI_y (km)</label><input id="c_ry2" type="number" value="-696.506"></div>
+      <div><label>r_ECI_z (km)</label><input id="c_rz2" type="number" value="5728.330"></div>
+    </div>
+    <button onclick="calcCoord()">计算 ECI→ECEF</button>
+    <div class="result" id="c_res2"></div>
+  </div>
+
+  <!-- ========== 跟踪预报 ========== -->
+  <div class="panel" data-panel="track">
+    <h2>跟踪预报（仰角/方位角/斜距）</h2>
+    <p class="desc">给定 ECEF 下的卫星位置 r_s 和地面站经纬高，计算站心系（SEZ）下的仰角、方位角、斜距。</p>
+    <div class="formula">ρ⃗ = r_s − r_station ・ 转 SEZ 系 → El = asin(ρ_z/|ρ|), Az = atan2(−ρ_E, ρ_N)</div>
+    <div class="grid">
+      <div><label>卫星 r_x (km, ECEF)</label><input id="t_rx" type="number" value="-3950.084"></div>
+      <div><label>卫星 r_y (km, ECEF)</label><input id="t_ry" type="number" value="-696.506"></div>
+      <div><label>卫星 r_z (km, ECEF)</label><input id="t_rz" type="number" value="5728.330"></div>
+      <div><label>地面站纬度 φ (度)</label><input id="t_lat" type="number" value="39.9"></div>
+      <div><label>地面站经度 λ (度)</label><input id="t_lon" type="number" value="116.4"></div>
+      <div><label>地面站高度 h (km)</label><input id="t_h" type="number" value="0.05"></div>
+    </div>
+    <button onclick="calcTrack()">计算</button>
+    <div class="result" id="t_res2"></div>
+  </div>
+
+  <!-- ========== TT&C 参数 ========== -->
+  <div class="panel" data-panel="ttc">
+    <h2>TT&C 链路参数</h2>
+    <p class="desc">由接收载噪比 C/N₀ 和数据速率，计算 Eb/N₀、链路余量。</p>
+    <div class="formula">Eb/N₀ (dB) = C/N₀ − 10log₁₀(R_b) ・ 余量 M = Eb/N₀ − (Eb/N₀)_req</div>
+    <div class="grid">
+      <div><label>接收载噪比 C/N₀ (dB·Hz)</label><input id="tt_cno" type="number" value="55"></div>
+      <div><label>码速率 R_b (bps)</label><input id="tt_rb" type="number" value="2048"></div>
+      <div><label>解调门限 (Eb/N₀)_req (dB)</label><input id="tt_req" type="number" value="8"></div>
+    </div>
+    <button onclick="calcTTC()">计算</button>
+    <div class="result" id="tt_res"></div>
+  </div>
+
+  <!-- ========== TLE 解析 ========== -->
+  <div class="panel" data-panel="tle">
+    <h2>TLE（两行根数）解析</h2>
+    <p class="desc">粘贴 NORAD TLE，自动解析出 epoch 时刻和六根数（i, Ω, e, ω, M₀, n），并显示轨道周期。</p>
+    <div class="formula">Line1: 列 19-32 epoch ・ Line2: i(8-15) Ω(17-24) e(26-32) ω(34-41) M(43-50) n(52-63)</div>
+    <div style="margin-bottom:10px;">
+      <label>Line 1</label>
+      <textarea id="tle_l1" rows="2" style="width:100%;font-family:monospace;font-size:12px;padding:8px;border:1px solid #cbd5e0;border-radius:6px;">1 25544U 98067A   26347.50000000  .00016717  00000-0  10270-3 0  9990</textarea>
+      <label style="margin-top:8px;display:block;">Line 2</label>
+      <textarea id="tle_l2" rows="2" style="width:100%;font-family:monospace;font-size:12px;padding:8px;border:1px solid #cbd5e0;border-radius:6px;">2 25544  51.6400 208.9163 0006703  45.0372  57.7616 15.50000000 00010</textarea>
+    </div>
+    <button onclick="calcTLE()">解析 TLE</button>
+    <div class="result" id="tle_res"></div>
+  </div>
+
+  <!-- ========== 批量轨道预报 ========== -->
+  <div class="panel" data-panel="series">
+    <h2>批量轨道预报（时间序列）</h2>
+    <p class="desc">给定 t₀ 六根数，输出从 Δt_start 到 Δt_end 的时间序列（r、v、ν），可直接复制到 Excel。</p>
+    <div class="grid">
+      <div><label>半长轴 a (km)</label><input id="s_a" type="number" value="7000"></div>
+      <div><label>偏心率 e</label><input id="s_e" type="number" value="0.001" step="0.0001"></div>
+      <div><label>倾角 i (度)</label><input id="s_i" type="number" value="55"></div>
+      <div><label>升交点赤经 Ω (度)</label><input id="s_om" type="number" value="100"></div>
+      <div><label>近地点幅角 ω (度)</label><input id="s_w" type="number" value="90"></div>
+      <div><label>平近点角 M₀ (度)</label><input id="s_m0" type="number" value="0"></div>
+      <div><label>起始 Δt (秒)</label><input id="s_t0" type="number" value="0"></div>
+      <div><label>结束 Δt (秒)</label><input id="s_t1" type="number" value="600"></div>
+      <div><label>步长 (秒)</label><input id="s_dt" type="number" value="60"></div>
+    </div>
+    <button onclick="calcSeries()">生成序列</button>
+    <button onclick="exportCSV()" style="background:#2f855a;margin-left:8px;">导出 CSV</button>
+    <div class="result" id="s_res" style="display:none;">
+      <div id="s_table"></div>
+    </div>
+  </div>
+
+  <!-- ========== J2 摄动 ========== -->
+  <div class="panel" data-panel="j2">
+    <h2>J2 摄动长期项</h2>
+    <p class="desc">计算地球 J2 项导致的长期漂移：升交点进动 Ω̇、近地点进动 ω̇、平运动修正 Ṁ。用于长弧（&gt;1天）轨道预报。</p>
+    <div class="formula">J2 = 1.08263e-3 ・ p = a(1−e²) ・ ṅ = (3/2)J2·(R_E/p)²·n·(1−(3/2)sin²i)·(1−e²)^(−3/2)</div>
+    <div class="grid">
+      <div><label>半长轴 a (km)</label><input id="j_a" type="number" value="6795"></div>
+      <div><label>偏心率 e</label><input id="j_e" type="number" value="0.00067" step="0.00001"></div>
+      <div><label>倾角 i (度)</label><input id="j_i" type="number" value="51.64"></div>
+      <div><label>传播时长 Δt (天)</label><input id="j_dt" type="number" value="1"></div>
+    </div>
+    <button onclick="calcJ2()">计算</button>
+    <div class="result" id="j_res"></div>
+  </div>
+
+  <!-- ========== 多站可视性 ========== -->
+  <div class="panel" data-panel="multistation">
+    <h2>多站可视性分析</h2>
+    <p class="desc">给定卫星过顶最大仰角时刻的 <b>ECEF 位置</b>（注意：必须是地固系，先用「坐标转换」模块转换），批量计算多个地面站的仰角/方位角/斜距，自动标出可见（仰角&gt;阈值）。</p>
+    <div class="formula">每站独立计算：ρ⃗ = r_s − r_i → SEZ → El, Az；El &gt; El_min 即可见</div>
+    <div class="grid">
+      <div><label>卫星 r_x (km, ECEF)</label><input id="ms_rx" type="number" value="-3950.084"></div>
+      <div><label>卫星 r_y (km, ECEF)</label><input id="ms_ry" type="number" value="-696.506"></div>
+      <div><label>卫星 r_z (km, ECEF)</label><input id="ms_rz" type="number" value="5728.330"></div>
+      <div><label>最小可见仰角 (度)</label><input id="ms_elmin" type="number" value="5"></div>
+    </div>
+    <label style="margin-top:10px;">地面站列表（每行：名称,纬度,经度,高度km）</label>
+    <textarea id="ms_list" rows="5" style="width:100%;font-family:monospace;font-size:12px;padding:8px;border:1px solid #cbd5e0;border-radius:6px;">
+北京,39.90,116.40,0.05
+喀什,39.47,75.98,1.3
+三亚,18.25,109.51,0.15
+乌鲁木齐,43.83,87.62,0.85
+</textarea>
+    <button onclick="calcMultiStation()">分析</button>
+    <div class="result" id="ms_res" style="display:none;"></div>
+  </div>
+
+  <!-- ========== 跟踪可视化 ========== -->
+  <div class="panel" data-panel="visualize">
+    <h2>跟踪可视化（过境曲线）</h2>
+    <p class="desc">给定 t₀ 六根数和地面站，自动扫描整个可见弧段（由仰角≥阈值判定），绘制仰角/方位角/斜距 vs 时间曲线。</p>
+    <div class="grid">
+      <div><label>半长轴 a (km)</label><input id="v_a" type="number" value="6795"></div>
+      <div><label>偏心率 e</label><input id="v_e" type="number" value="0.00067" step="0.00001"></div>
+      <div><label>倾角 i (度)</label><input id="v_i" type="number" value="51.64"></div>
+      <div><label>升交点赤经 Ω (度)</label><input id="v_om" type="number" value="208.92"></div>
+      <div><label>近地点幅角 ω (度)</label><input id="v_w" type="number" value="45.04"></div>
+      <div><label>平近点角 M₀ (度)</label><input id="v_m0" type="number" value="57.76"></div>
+      <div><label>地面站纬度 (度)</label><input id="v_lat" type="number" value="39.9"></div>
+      <div><label>地面站经度 (度)</label><input id="v_lon" type="number" value="116.4"></div>
+      <div><label>地面站高度 (km)</label><input id="v_h" type="number" value="0.05"></div>
+      <div><label>最小仰角 (度)</label><input id="v_elmin" type="number" value="5"></div>
+      <div><label>扫描范围 (分钟, 单圈)</label><input id="v_span" type="number" value="95"></div>
+      <div><label>步长 (秒)</label><input id="v_dt" type="number" value="10"></div>
+    </div>
+    <button onclick="calcVisualize()">生成过境曲线</button>
+    <div style="margin-top:16px;"><canvas id="chart_el" height="120"></canvas></div>
+    <div style="margin-top:8px;"><canvas id="chart_az" height="120"></canvas></div>
+    <div style="margin-top:8px;"><canvas id="chart_rho" height="120"></canvas></div>
+    <div class="result" id="v_res"></div>
+  </div>
+
+  <!-- ========== 时间系统 ========== -->
+  <div class="panel" data-panel="time">
+    <h2>时间系统</h2>
+    <p class="desc">UTC 日期时间 → 儒略日 JD（UT1 近似），及简化儒略日 MJD。</p>
+    <div class="formula">JD = 367Y − ⌊7(Y+⌊(M+9)/12⌋)/4⌋ + ⌊275M/9⌋ + D + 1721013.5 + t_day</div>
+    <div class="grid">
+      <div><label>年 Y</label><input id="t_y" type="number" value="2026"></div>
+      <div><label>月 M</label><input id="t_m" type="number" value="12"></div>
+      <div><label>日 D</label><input id="t_d" type="number" value="13"></div>
+      <div><label>UTC 时:分:秒</label><input id="t_hms" type="text" value="12:00:00"></div>
+    </div>
+    <button onclick="calcTime()">计算</button>
+    <div class="result" id="t_res"></div>
+  </div>
+</main>
+
+<script>
+const MU = 3.986004418e14;      // m^3/s^2
+const R_E = 6371e3;            // m
+const K_BOLTZ = 1.380649e-23;  // J/K
+const DEG = Math.PI/180, RAD = 180/Math.PI;
+
+// 标签页
+const defs = [['orbit','轨道基础'],['kepler','开普勒'],['coe','六根数'],['propagate','轨道预报'],['series','批量预报'],['j2','J2摄动'],['tle','TLE解析'],['coord','坐标转换'],['track','跟踪预报'],['multistation','多站可视'],['visualize','跟踪曲线'],['ttc','TT&C参数'],['link','测控链路'],['visible','可视弧段'],['time','时间系统']];
+const tabsEl = document.getElementById('tabs');
+defs.forEach(([id,name],i)=>{
+  const b = document.createElement('button');
+  b.className = 'tab'+(i===0?' active':''); b.textContent = name;
+  b.onclick = ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    b.classList.add('active');
+    document.querySelector(`.panel[data-panel="${id}"]`).classList.add('active');
+  };
+  tabsEl.appendChild(b);
+});
+
+function val(id){ return parseFloat(document.getElementById(id).value); }
+function show(id, rows){
+  const el = document.getElementById(id);
+  el.style.display = 'block';
+  el.innerHTML = rows.map(([k,v])=>`<div class="row"><span>${k}</span><span class="val">${v}</span></div>`).join('');
+}
+
+// ========== 轨道基础 ==========
+function calcOrbit(){
+  const a = val('o_a')*1000, e = val('o_e');
+  const rp = val('o_rp')*1000, ra = val('o_ra')*1000;
+  const T = 2*Math.PI*Math.sqrt(a**3/MU);
+  const v_c = Math.sqrt(MU/a);
+  const v_esc = Math.sqrt(2*MU/a);
+  // 近/远地点速度
+  const v_p = Math.sqrt(MU*(2/rp - 1/a));
+  const v_a = Math.sqrt(MU*(2/ra - 1/a));
+  show('o_res', [
+    ['轨道周期 T', `${(T/60).toFixed(2)} 分钟  (${T.toFixed(2)} s)`],
+    ['圆轨道速度 v_c', `${(v_c).toFixed(2)} m/s  (${(v_c/1000).toFixed(3)} km/s)`],
+    ['逃逸速度 v_esc', `${(v_esc).toFixed(2)} m/s`],
+    ['近地点速度 v_p', `${v_p.toFixed(2)} m/s`],
+    ['远地点速度 v_a', `${v_a.toFixed(2)} m/s`],
+  ]);
+}
+
+// ========== 开普勒 ==========
+function calcKepler(){
+  let M = val('k_M')*DEG, e = val('k_e');
+  let E = M; // 初值
+  for(let i=0;i<50;i++){
+    const f = E - e*Math.sin(E) - M;
+    const fp = 1 - e*Math.cos(E);
+    const dE = f/fp;
+    E -= dE;
+    if(Math.abs(dE) < 1e-12) break;
+  }
+  const nu = 2*Math.atan2(Math.sqrt(1+e)*Math.sin(E/2), Math.sqrt(1-e)*Math.cos(E/2));
+  show('k_res', [
+    ['偏近点角 E', `${(E*RAD).toFixed(6)}°`],
+    ['真近点角 ν', `${(nu*RAD).toFixed(6)}°`],
+    ['E − e·sinE − M (残差)', `${(E - e*Math.sin(E) - val('k_M')*DEG).toExponential(3)} rad`],
+  ]);
+}
+
+// ========== 链路 ==========
+function calcLink(){
+  const Pt = val('l_pt'), Gt = val('l_gt'), Gr = val('l_gr');
+  const d = val('l_d')*1000, fMHz = val('l_f');
+  const Lo = val('l_lo'), T = val('l_T'), vr = val('l_vr')*1000;
+  const f = fMHz*1e6, c = 299792458;
+  const fspl = 20*Math.log10(d) + 20*Math.log10(f) - 147.55;
+  const Pr = Pt + Gt + Gr - fspl - Lo;           // dBW
+  const kTdB = 10*Math.log10(K_BOLTZ * T);        // dBW/Hz
+  const CNo = Pr - kTdB;                          // dB-Hz
+  const fD = (vr/c)*f;                            // Hz
+  show('l_res', [
+    ['自由空间损耗 FSPL', `${fspl.toFixed(2)} dB`],
+    ['接收功率 P_r', `${Pr.toFixed(2)} dBW`],
+    ['噪声功率谱密度 kT', `${kTdB.toFixed(2)} dBW/Hz`],
+    ['载噪比 C/N₀', `${CNo.toFixed(2)} dB·Hz`],
+    ['多普勒频移 f_D', `${fD.toFixed(2)} Hz  (${(fD/1000).toFixed(3)} kHz)`],
+  ]);
+}
+
+// ========== 可视弧段 ==========
+function calcVisible(){
+  const h = val('v_h')*1000, em = val('v_em')*DEG;
+  const R = R_E, r = R + h;
+  const cosE = Math.cos(em);
+  const cth = (R/r)*cosE - Math.sin(em)*Math.sqrt(1 - (R/r)**2 * cosE*cosE);
+  const th_max = Math.acos(Math.min(1, Math.max(-1, cth)));
+  const rho = Math.sqrt(R*R + r*r - 2*R*r*Math.cos(th_max)); // 最大地心角时的斜距
+  const omega = Math.sqrt(MU/(r**3));
+  const dur = 2*th_max/omega;
+  show('v_res', [
+    ['最大地心角 θ_max', `${(th_max*RAD).toFixed(2)}°`],
+    ['斜距 ρ(过境边界)', `${(rho/1000).toFixed(2)} km`],
+    ['轨道角速度 ω', `${(omega*RAD*60).toFixed(4)} °/min`],
+    ['单侧可见弧段时长', `${(dur/60).toFixed(2)} 分钟`],
+  ]);
+}
+
+// ========== 六根数转换 ==========
+function norm2pi(x){
+  x = x % (2*Math.PI);
+  if(x < 0) x += 2*Math.PI;
+  return x;
+}
+function cross(a,b){ return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+function dot(a,b){ return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+function vnorm(a){ return Math.sqrt(dot(a,a)); }
+function vscale(s,a){ return [s*a[0], s*a[1], s*a[2]]; }
+
+function coe2rv(a_km, e, inc, Om, w, nu){
+  const a = a_km*1000;
+  const p = a*(1 - e*e);
+  const r_pqw = [p*Math.cos(nu)/(1+e*Math.cos(nu)), p*Math.sin(nu)/(1+e*Math.cos(nu)), 0];
+  const sv_p = Math.sqrt(MU/p);
+  const v_pqw = [-sv_p*Math.sin(nu), sv_p*(e+Math.cos(nu)), 0];
+  const cO=Math.cos(Om), sO=Math.sin(Om), ci=Math.cos(inc), si=Math.sin(inc), cw=Math.cos(w), sw=Math.sin(w);
+  const R = [
+    [cO*cw - sO*sw*ci, -cO*sw - sO*cw*ci, sO*si],
+    [sO*cw + cO*sw*ci, -sO*sw + cO*cw*ci, -cO*si],
+    [sw*si,            cw*si,             ci]
+  ];
+  const r_eci = [R[0][0]*r_pqw[0]+R[0][1]*r_pqw[1], R[1][0]*r_pqw[0]+R[1][1]*r_pqw[1], R[2][0]*r_pqw[0]+R[2][1]*r_pqw[1]];
+  const v_eci = [R[0][0]*v_pqw[0]+R[0][1]*v_pqw[1], R[1][0]*v_pqw[0]+R[1][1]*v_pqw[1], R[2][0]*v_pqw[0]+R[2][1]*v_pqw[1]];
+  return [r_eci.map(x=>x/1000), v_eci.map(x=>x/1000)];
+}
+
+function calcCoe2rv(){
+  const a = val('c_a'), e = val('c_e');
+  const inc = val('c_i')*DEG, Om = val('c_OM')*DEG, w = val('c_w')*DEG, nu = val('c_nu')*DEG;
+  const [r, v] = coe2rv(a, e, inc, Om, w, nu);
+  show('c_res', [
+    ['【coe2rv】 r (km)', `[${r[0].toFixed(3)}, ${r[1].toFixed(3)}, ${r[2].toFixed(3)}]`],
+    ['【coe2rv】 |r| (km)', `${vnorm(r).toFixed(3)}`],
+    ['【coe2rv】 v (km/s)', `[${v[0].toFixed(4)}, ${v[1].toFixed(4)}, ${v[2].toFixed(4)}]`],
+    ['【coe2rv】 |v| (km/s)', `${vnorm(v).toFixed(4)}`],
+  ]);
+}
+
+function calcRv2coe(){
+  const r = [val('c_rx')*1000, val('c_ry')*1000, val('c_rz')*1000];
+  const v = [val('c_vx')*1000, val('c_vy')*1000, val('c_vz')*1000];
+  const rn = vnorm(r), vn = vnorm(v);
+  const h = cross(r, v), hn = vnorm(h);
+  const n = cross([0,0,1], h), nn = vnorm(n);
+  const vh = cross(v, h);
+  const e_vec = vscale(1/MU, vh).map((x,i)=>x - r[i]/rn);
+  const e = vnorm(e_vec);
+  const energy = vn*vn/2 - MU/rn;
+  const a = -MU/(2*energy);
+  const inc = Math.acos(Math.max(-1,Math.min(1, h[2]/hn)));
+  let Om = 0;
+  if(nn >= 1e-11){
+    Om = Math.acos(Math.max(-1,Math.min(1, n[0]/nn)));
+    if(n[1] < 0) Om = 2*Math.PI - Om;
+  }
+  let w = 0;
+  if(nn >= 1e-11 && e >= 1e-8){
+    w = Math.acos(Math.max(-1,Math.min(1, dot(n,e_vec)/(nn*e))));
+    if(e_vec[2] < 0) w = 2*Math.PI - w;
+  }
+  let nu;
+  if(e < 1e-8){
+    if(nn < 1e-11) nu = Math.acos(Math.max(-1,Math.min(1, r[0]/rn)));
+    else nu = Math.acos(Math.max(-1,Math.min(1, dot(n,r)/(nn*rn))));
+    if(r[2] < 0) nu = 2*Math.PI - nu;
+  } else {
+    nu = Math.acos(Math.max(-1,Math.min(1, dot(e_vec,r)/(e*rn))));
+    if(dot(r,v) < 0) nu = 2*Math.PI - nu;
+  }
+  show('c_res', [
+    ['【rv2coe】 半长轴 a (km)', `${(a/1000).toFixed(3)}`],
+    ['【rv2coe】 偏心率 e', `${e.toFixed(6)}`],
+    ['【rv2coe】 倾角 i (°)', `${(inc*RAD).toFixed(4)}`],
+    ['【rv2coe】 升交点赤经 Ω (°)', `${(norm2pi(Om)*RAD).toFixed(4)}`],
+    ['【rv2coe】 近地点幅角 ω (°)', `${(norm2pi(w)*RAD).toFixed(4)}`],
+    ['【rv2coe】 真近点角 ν (°)', `${(norm2pi(nu)*RAD).toFixed(4)}`],
+  ]);
+}
+
+// ========== 轨道预报 ==========
+function solveKepler(M, e){
+  let E = M;
+  for(let i=0;i<50;i++){
+    const f = E - e*Math.sin(E) - M;
+    const fp = 1 - e*Math.cos(E);
+    const dE = f/fp;
+    E -= dE;
+    if(Math.abs(dE) < 1e-12) break;
+  }
+  return E;
+}
+function calcPropagate(){
+  const a = val('p_a'), e = val('p_e');
+  const inc = val('p_i')*DEG, Om = val('p_om')*DEG, w = val('p_w')*DEG;
+  const M0 = val('p_m0')*DEG, dt = val('p_dt');
+  const a_m = a*1000;
+  const n = Math.sqrt(MU/(a_m**3));   // rad/s
+  const M = norm2pi(M0 + n*dt);
+  const E = solveKepler(M, e);
+  const nu = 2*Math.atan2(Math.sqrt(1+e)*Math.sin(E/2), Math.sqrt(1-e)*Math.cos(E/2));
+  const [r, v] = coe2rv(a, e, inc, Om, w, nu);
+  show('p_res', [
+    ['平运动 n', `${(n*RAD*60).toFixed(4)} °/min  (${(n*1000).toFixed(4)} mrad/s)`],
+    ['传播后平近点角 M(t)', `${(M*RAD).toFixed(4)}°`],
+    ['偏近点角 E(t)', `${(E*RAD).toFixed(4)}°`],
+    ['真近点角 ν(t)', `${(norm2pi(nu)*RAD).toFixed(4)}°`],
+    ['r(t) (km)', `[${r[0].toFixed(3)}, ${r[1].toFixed(3)}, ${r[2].toFixed(3)}]`],
+    ['v(t) (km/s)', `[${v[0].toFixed(4)}, ${v[1].toFixed(4)}, ${v[2].toFixed(4)}]`],
+  ]);
+}
+
+// ========== 坐标转换 ==========
+function gstFromJD(JD){
+  const T_UT1 = (JD - 2451545.0)/36525;
+  // 简化公式（度）
+  let th = 280.46061837 + 360.98564736629*(JD - 2451545.0)
+        + 0.000387933*T_UT1*T_UT1 - T_UT1*T_UT1*T_UT1/38710000;
+  th = norm2pi(th*DEG);
+  return th;
+}
+function calcCoord(){
+  const Y = val('c_y'), M = val('c_m'), D = val('c_d');
+  const hms = document.getElementById('c_hms').value.split(':').map(Number);
+  const t_day = (hms[0] + hms[1]/60 + hms[2]/3600)/24;
+  const JD = 367*Y - Math.floor(7*(Y + Math.floor((M+9)/12))/4) + Math.floor(275*M/9) + D + 1721013.5 + t_day;
+  const th = gstFromJD(JD);
+  const c = Math.cos(th), s = Math.sin(th);
+  const r_i = [val('c_rx2')*1000, val('c_ry2')*1000, val('c_rz2')*1000];
+  // ECI -> ECEF: R3(-th)
+  const r_e = [c*r_i[0] + s*r_i[1], -s*r_i[0] + c*r_i[1], r_i[2]];
+  show('c_res2', [
+    ['儒略日 JD', `${JD.toFixed(5)}`],
+    ['格林尼治恒星时 θ_GST', `${(th*RAD).toFixed(4)}°`],
+    ['r_ECEF (km)', `[${(r_e[0]/1000).toFixed(3)}, ${(r_e[1]/1000).toFixed(3)}, ${(r_e[2]/1000).toFixed(3)}]`],
+    ['|r|', `${(vnorm(r_e)/1000).toFixed(3)} km`],
+  ]);
+}
+
+// ========== 跟踪预报 ==========
+function calcTrack(){
+  const rs = [val('t_rx')*1000, val('t_ry')*1000, val('t_rz')*1000];
+  const lat = val('t_lat')*DEG, lon = val('t_lon')*DEG, h = val('t_h')*1000;
+  const R = R_E + h;
+  // 地面站 ECEF
+  const phi = lat, lam = lon;
+  const r_st = [R*Math.cos(phi)*Math.cos(lam), R*Math.cos(phi)*Math.sin(lam), R*Math.sin(phi)];
+  const rho = [rs[0]-r_st[0], rs[1]-r_st[1], rs[2]-r_st[2]];
+  const rhoN = vnorm(rho);
+  // 转 SEZ 系
+  const cphi = Math.cos(phi), sphi = Math.sin(phi), cl = Math.cos(lam), sl = Math.sin(lam);
+  // R_sez = [[sinφ cosλ, sinφ sinλ, -cosφ],[-sinλ, cosλ, 0],[cosφ cosλ, cosφ sinλ, sinφ]]
+  const rhoS = sphi*cl*rho[0] + sphi*sl*rho[1] - cphi*rho[2];
+  const rhoE = -sl*rho[0] + cl*rho[1];
+  const rhoZ = cphi*cl*rho[0] + cphi*sl*rho[1] + sphi*rho[2];
+  const El = Math.asin(Math.max(-1,Math.min(1, rhoZ/rhoN)));
+  let Az = Math.atan2(-rhoE, rhoS);
+  Az = norm2pi(Az);
+  show('t_res2', [
+    ['地面站位置 r_st (km)', `[${(r_st[0]/1000).toFixed(3)}, ${(r_st[1]/1000).toFixed(3)}, ${(r_st[2]/1000).toFixed(3)}]`],
+    ['斜距 ρ', `${(rhoN/1000).toFixed(3)} km`],
+    ['仰角 El', `${(El*RAD).toFixed(3)}°`],
+    ['方位角 Az', `${(Az*RAD).toFixed(3)}°`],
+  ]);
+}
+
+// ========== TT&C 参数 ==========
+function calcTTC(){
+  const CNo = val('tt_cno'), Rb = val('tt_rb'), req = val('tt_req');
+  const EbN0 = CNo - 10*Math.log10(Rb);
+  const margin = EbN0 - req;
+  show('tt_res', [
+    ['接收载噪比 C/N₀', `${CNo.toFixed(2)} dB·Hz`],
+    ['码速率 R_b', `${Rb} bps  (10log₁₀R_b = ${(10*Math.log10(Rb)).toFixed(2)} dB·Hz)`],
+    ['比特信噪比 Eb/N₀', `${EbN0.toFixed(2)} dB`],
+    ['解调门限', `${req} dB`],
+    ['链路余量 M', `${margin.toFixed(2)} dB  ${margin>3?'✅ 余量充足':margin>0?'⚠️ 余量偏小':'❌ 不满足'}`],
+  ]);
+}
+
+// ========== TLE 解析 ==========
+function calcTLE(){
+  const l1 = document.getElementById('tle_l1').value.trim();
+  const l2 = document.getElementById('tle_l2').value.trim();
+  if(l1.length < 64 || l2.length < 64){
+    show('tle_res', [['❌ 错误', 'TLE 行长度不足，请粘贴完整 69 列 TLE']]);
+    return;
+  }
+  // Epoch: line1 cols 19-32 (1-indexed) → JS index 18..31
+  const epochStr = l1.substring(18, 32).trim();
+  // Format: YYDDD.fffffff
+  const YY = parseInt(epochStr.substring(0,2));
+  const DDD = parseFloat(epochStr.substring(2));
+  const year = YY < 57 ? 2000 + YY : 1900 + YY;
+  // DDD → 月/日
+  const monthDays = [31, (year%4===0&&(year%100!==0||year%400===0))?29:28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  let ddd = Math.floor(DDD), frac = DDD - ddd;
+  let month = 0, day = ddd;
+  for(let i=0;i<12;i++){
+    if(day <= monthDays[i]){ month = i+1; break; }
+    day -= monthDays[i];
+  }
+  const hourFrac = frac*24;
+  const hh = Math.floor(hourFrac);
+  const mm = Math.floor((hourFrac - hh)*60);
+  const ss = (((hourFrac - hh)*60 - mm)*60).toFixed(1);
+
+  // Line2: 角度值 (度)
+  const inc = parseFloat(l2.substring(8,16));
+  const Om  = parseFloat(l2.substring(17,25));
+  const e   = parseFloat(l2.substring(26,33)) * 1e-7;
+  const w   = parseFloat(l2.substring(34,42));
+  const M   = parseFloat(l2.substring(43,51));
+  const n   = parseFloat(l2.substring(52,63));  // rev/day
+  const period_min = 1440/n;
+  // 由 n 反推 a：n = sqrt(mu/a^3)，n 单位 rad/s
+  const n_rad_s = n * 2*Math.PI / 86400;
+  const a_km = Math.pow(MU/(n_rad_s*n_rad_s), 1/3) / 1000;
+
+  show('tle_res', [
+    ['卫星编号', l1.substring(2,7).trim()],
+    ['Epoch 时刻', `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')} ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}:${ss} UTC`],
+    ['轨道倾角 i', `${inc.toFixed(4)}°`],
+    ['升交点赤经 Ω', `${Om.toFixed(4)}°`],
+    ['偏心率 e', `${e.toFixed(7)}`],
+    ['近地点幅角 ω', `${w.toFixed(4)}°`],
+    ['平近点角 M₀', `${M.toFixed(4)}°`],
+    ['平运动 n', `${n.toFixed(6)} rev/day`],
+    ['轨道周期', `${period_min.toFixed(2)} 分钟`],
+    ['半长轴 a（反推）', `${a_km.toFixed(2)} km`],
+  ]);
+}
+
+// ========== 批量预报 ==========
+// 缓存最近一次的序列数据，供 CSV 导出
+let lastSeriesRows = null;
+
+function calcSeries(){
+  const a = val('s_a'), e = val('s_e');
+  const inc = val('s_i')*DEG, Om = val('s_om')*DEG, w = val('s_w')*DEG, M0 = val('s_m0')*DEG;
+  const t0 = val('s_t0'), t1 = val('s_t1'), dt = val('s_dt');
+  const a_m = a*1000;
+  const n = Math.sqrt(MU/(a_m**3));
+  let rows = [];
+  for(let t = t0; t <= t1 + 1e-9; t += dt){
+    const M = norm2pi(M0 + n*t);
+    const E = solveKepler(M, e);
+    const nu = 2*Math.atan2(Math.sqrt(1+e)*Math.sin(E/2), Math.sqrt(1-e)*Math.cos(E/2));
+    const [r, v] = coe2rv(a, e, inc, Om, w, nu);
+    rows.push({t, nu: norm2pi(nu)*RAD, r, v});
+  }
+  lastSeriesRows = rows;
+  let html = '<table style="width:100%;font-size:11px;border-collapse:collapse;font-family:monospace;">';
+  html += '<tr style="background:#e2e8f0;"><th style="border:1px solid #cbd5e0;padding:4px;">Δt(s)</th><th style="border:1px solid #cbd5e0;">ν(°)</th><th style="border:1px solid #cbd5e0;">r_x</th><th style="border:1px solid #cbd5e0;">r_y</th><th style="border:1px solid #cbd5e0;">r_z</th><th style="border:1px solid #cbd5e0;">v_x</th><th style="border:1px solid #cbd5e0;">v_y</th><th style="border:1px solid #cbd5e0;">v_z</th></tr>';
+  rows.forEach((row,i)=>{
+    html += `<tr style="${i%2?'background:#f7fafc':''}">
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${row.t}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${row.nu.toFixed(3)}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${row.r[0].toFixed(3)}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${row.r[1].toFixed(3)}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${row.r[2].toFixed(3)}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${row.v[0].toFixed(4)}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${row.v[1].toFixed(4)}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${row.v[2].toFixed(4)}</td>
+    </tr>`;
+  });
+  html += '</table>';
+  document.getElementById('s_res').style.display = 'block';
+  document.getElementById('s_table').innerHTML = html;
+}
+
+function exportCSV(){
+  if(!lastSeriesRows){ alert('请先生成序列再导出'); return; }
+  let csv = 'Δt(s),nu(deg),r_x(km),r_y(km),r_z(km),v_x(km/s),v_y(km/s),v_z(km/s)\n';
+  lastSeriesRows.forEach(row=>{
+    csv += `${row.t},${row.nu.toFixed(6)},${row.r[0].toFixed(6)},${row.r[1].toFixed(6)},${row.r[2].toFixed(6)},${row.v[0].toFixed(8)},${row.v[1].toFixed(8)},${row.v[2].toFixed(8)}\n`;
+  });
+  const blob = new Blob(['\ufeff' + csv], {type:'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'orbit_propagation.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ========== J2 摄动 ==========
+function calcJ2(){
+  const a_km = val('j_a'), e = val('j_e'), inc = val('j_i')*DEG, dt_days = val('j_dt');
+  const J2 = 1.08263e-3;
+  const a = a_km*1000;
+  const p = a*(1 - e*e);
+  const n = Math.sqrt(MU/(a**3));  // rad/s
+  const sin2i = Math.sin(inc)**2;
+  const c = R_E/p;
+  // 长期项（rad/s）
+  const Om_dot = -1.5*J2*c*c*n*Math.cos(inc) * (1 - e*e)**(-2);
+  const w_dot  =  0.75*J2*c*c*n*(5*Math.cos(inc)*Math.cos(inc) - 1) * (1 - e*e)**(-2);
+  const M_dot  =  0.75*J2*c*c*n*(3*sin2i - 2) * (1 - e*e)**(-3/2);
+  // 天累计漂移
+  const dt_s = dt_days*86400;
+  show('j_res', [
+    ['平运动 n', `${(n*RAD*60).toFixed(4)} °/min`],
+    ['升交点进动 Ω̇', `${(Om_dot*RAD).toFixed(6)} °/s  =  ${(Om_dot*RAD*86400).toFixed(3)} °/天`],
+    ['近地点进动 ω̇', `${(w_dot*RAD).toFixed(6)} °/s  =  ${(w_dot*RAD*86400).toFixed(3)} °/天`],
+    ['平运动修正 Ṁ', `${(M_dot*RAD).toFixed(6)} °/s  =  ${(M_dot*RAD*86400).toFixed(3)} °/天`],
+    [`${dt_days} 天后 Ω 漂移`, `${(Om_dot*dt_s*RAD).toFixed(4)}°`],
+    [`${dt_days} 天后 ω 漂移`, `${(w_dot*dt_s*RAD).toFixed(4)}°`],
+    [`${dt_days} 天后 M 漂移`, `${(M_dot*dt_s*RAD).toFixed(4)}°`],
+  ]);
+}
+
+// ========== 多站可视性 ==========
+function calcMultiStation(){
+  const rs = [val('ms_rx')*1000, val('ms_ry')*1000, val('ms_rz')*1000];
+  const elMin = val('ms_elmin')*DEG;
+  const text = document.getElementById('ms_list').value.trim();
+  const lines = text.split('\n').map(l=>l.trim()).filter(l=>l && !l.startsWith('#'));
+  let html = '<table style="width:100%;font-size:12px;border-collapse:collapse;font-family:monospace;">';
+  html += '<tr style="background:#e2e8f0;"><th style="border:1px solid #cbd5e0;padding:4px;">站名</th><th style="border:1px solid #cbd5e0;">斜距(km)</th><th style="border:1px solid #cbd5e0;">仰角(°)</th><th style="border:1px solid #cbd5e0;">方位角(°)</th><th style="border:1px solid #cbd5e0;">状态</th></tr>';
+  let visibleCount = 0;
+  lines.forEach(line=>{
+    const parts = line.split(/[,，\s]+/);
+    if(parts.length < 4) return;
+    const name = parts[0];
+    const lat = parseFloat(parts[1])*DEG, lon = parseFloat(parts[2])*DEG, h = parseFloat(parts[3])*1000;
+    const R = R_E + h;
+    const r_st = [R*Math.cos(lat)*Math.cos(lon), R*Math.cos(lat)*Math.sin(lon), R*Math.sin(lat)];
+    const rho = [rs[0]-r_st[0], rs[1]-r_st[1], rs[2]-r_st[2]];
+    const rhoN = vnorm(rho);
+    const cphi = Math.cos(lat), sphi = Math.sin(lat), cl = Math.cos(lon), sl = Math.sin(lon);
+    const rhoS = sphi*cl*rho[0] + sphi*sl*rho[1] - cphi*rho[2];
+    const rhoE = -sl*rho[0] + cl*rho[1];
+    const rhoZ = cphi*cl*rho[0] + cphi*sl*rho[1] + sphi*rho[2];
+    const El = Math.asin(Math.max(-1,Math.min(1, rhoZ/rhoN)));
+    let Az = norm2pi(Math.atan2(-rhoE, rhoS));
+    const visible = El > elMin;
+    if(visible) visibleCount++;
+    html += `<tr style="${visible?'background:#f0fff4':'background:#fff5f5'}">
+      <td style="border:1px solid #e2e8f0;padding:3px;">${name}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${(rhoN/1000).toFixed(1)}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${(El*RAD).toFixed(2)}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:right;">${(Az*RAD).toFixed(2)}</td>
+      <td style="border:1px solid #e2e8f0;padding:3px;text-align:center;">${visible?'✅ 可见':'❌ 不可见'}</td>
+    </tr>`;
+  });
+  html += '</table>';
+  const el = document.getElementById('ms_res');
+  el.style.display = 'block';
+  el.innerHTML = `<div style="margin-bottom:8px;font-weight:600;">可见站数：${visibleCount} / ${lines.length}</div>` + html;
+}
+
+// ========== 多站列表 localStorage ==========
+(function(){
+  const ta = document.getElementById('ms_list');
+  const saved = localStorage.getItem('ms_stations');
+  if(saved) ta.value = saved;
+  ta.addEventListener('change', ()=>localStorage.setItem('ms_stations', ta.value));
+})();
+
+// ========== 跟踪可视化 ==========
+const charts = {};
+function calcVisualize(){
+  const a = val('v_a'), e = val('v_e');
+  const inc = val('v_i')*DEG, Om = val('v_om')*DEG, w = val('v_w')*DEG, M0 = val('v_m0')*DEG;
+  const lat = val('v_lat')*DEG, lon = val('v_lon')*DEG, h = val('v_h')*1000;
+  const elMin = val('v_elmin')*DEG;
+  const span = val('v_span')*60, dt = val('v_dt');
+  const R = R_E + h;
+  const r_st = [R*Math.cos(lat)*Math.cos(lon), R*Math.cos(lat)*Math.sin(lon), R*Math.sin(lat)];
+  const a_m = a*1000;
+  const n = Math.sqrt(MU/(a_m**3));
+  const cphi = Math.cos(lat), sphi = Math.sin(lat), cl = Math.cos(lon), sl = Math.sin(lon);
+  const times = [], els = [], azs = [], rhos = [];
+  let maxEl = -999, tMaxEl = 0;
+  for(let t = 0; t <= span; t += dt){
+    const M = norm2pi(M0 + n*t);
+    const E = solveKepler(M, e);
+    const nu = 2*Math.atan2(Math.sqrt(1+e)*Math.sin(E/2), Math.sqrt(1-e)*Math.cos(E/2));
+    const [r,] = coe2rv(a, e, inc, Om, w, nu);
+    const r_m = r.map(x=>x*1000);
+    const rho = [r_m[0]-r_st[0], r_m[1]-r_st[1], r_m[2]-r_st[2]];
+    const rhoN = vnorm(rho);
+    const rhoS = sphi*cl*rho[0] + sphi*sl*rho[1] - cphi*rho[2];
+    const rhoE = -sl*rho[0] + cl*rho[1];
+    const rhoZ = cphi*cl*rho[0] + cphi*sl*rho[1] + sphi*rho[2];
+    const El = Math.asin(Math.max(-1,Math.min(1, rhoZ/rhoN)));
+    let Az = norm2pi(Math.atan2(-rhoE, rhoS));
+    times.push(t/60);
+    els.push(El*RAD);
+    azs.push(Az*RAD);
+    rhos.push(rhoN/1000);
+    if(El > maxEl){ maxEl = El; tMaxEl = t; }
+  }
+  // 找可见弧段
+  let visStart = null, visEnd = null;
+  for(let i=0;i<els.length;i++){
+    if(els[i] >= elMin*RAD){
+      if(visStart === null) visStart = times[i];
+      visEnd = times[i];
+    }
+  }
+  show('v_res', [
+    ['最大仰角', `${(maxEl*RAD).toFixed(2)}°`],
+    ['最大仰角时刻', `Δt = ${(tMaxEl/60).toFixed(2)} min`],
+    ['可见弧段（El≥阈值）', visStart === null ? '❌ 该圈不可见' : `${visStart.toFixed(2)} ~ ${visEnd.toFixed(2)} min，共 ${(visEnd-visStart).toFixed(2)} 分钟`],
+  ]);
+  // 画图
+  function drawChart(canvasId, label, data, color, unit){
+    if(charts[canvasId]) charts[canvasId].destroy();
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    charts[canvasId] = new Chart(ctx, {
+      type: 'line',
+      data: { labels: times, datasets: [{ label, data, borderColor: color, backgroundColor: color+'33', fill: true }] },
+      options: {
+        responsive: true,
+        animation: false,
+        plugins: { title: {display:true, text:label} },
+        scales: {
+          x: {title: {display:true, text:'Δt (min)'}},
+          y: {title: {display:true, text:unit}}
+        },
+        elements: { point: { radius: 0 }, line: { borderWidth: 2 } }
+      }
+    });
+  }
+  drawChart('chart_el', '仰角 El (°)', els, '#3182ce', 'El (°)');
+  drawChart('chart_az', '方位角 Az (°)', azs, '#38a169', 'Az (°)');
+  drawChart('chart_rho', '斜距 ρ (km)', rhos, '#d69e2e', 'ρ (km)');
+}
+
+// ========== 时间 ==========
+function calcTime(){
+  const Y = val('t_y'), M = val('t_m'), D = val('t_d');
+  const hms = document.getElementById('t_hms').value.split(':').map(Number);
+  const t_day = (hms[0] + hms[1]/60 + hms[2]/3600)/24;
+  const JD = 367*Y - Math.floor(7*(Y + Math.floor((M+9)/12))/4) + Math.floor(275*M/9) + D + 1721013.5 + t_day;
+  show('t_res', [
+    ['儒略日 JD', `${JD.toFixed(5)}`],
+    ['简化儒略日 MJD', `${(JD - 2400000.5).toFixed(5)}`],
+  ]);
+}
+</script>
+</body>
+</html>

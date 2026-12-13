@@ -1,0 +1,12 @@
+# 临时/本地文件
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# 发布文案（不进仓库）
+知乎推广文.md
+V2EX发帖模板.md
+
+# 其他项目子目录
+linguapath/
