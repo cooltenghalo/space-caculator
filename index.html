@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>航天测运控公式计算器</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: #f0f4f8; color: #1a202c; }
@@ -299,6 +300,23 @@
     <div class="result" id="v_res"></div>
   </div>
 
+  <!-- ========== 3D 轨道可视化 ========== -->
+  <div class="panel" data-panel="orbit3d">
+    <h2>3D 轨道可视化（Three.js）</h2>
+    <p class="desc">输入六根数，实时渲染地球 + 轨道 + 卫星位置。可拖拽旋转视角。</p>
+    <div class="grid">
+      <div><label>半长轴 a (km)</label><input id="3d_a" type="number" value="6795"></div>
+      <div><label>偏心率 e</label><input id="3d_e" type="number" value="0.00067" step="0.00001"></div>
+      <div><label>倾角 i (度)</label><input id="3d_i" type="number" value="51.64"></div>
+      <div><label>升交点赤经 Ω (度)</label><input id="3d_om" type="number" value="208.92"></div>
+      <div><label>近地点幅角 ω (度)</label><input id="3d_w" type="number" value="45.04"></div>
+      <div><label>当前真近点角 ν (度)</label><input id="3d_nu" type="number" value="0"></div>
+    </div>
+    <button onclick="renderOrbit3D()">渲染轨道</button>
+    <div id="orbit3d_canvas" style="margin-top:16px;height:500px;background:#000;border-radius:8px;overflow:hidden;"></div>
+    <p class="hint">提示：拖拽旋转视角，滚轮缩放。地球半径按 1:1 渲染 (R=6371km)。</p>
+  </div>
+
   <!-- ========== 时间系统 ========== -->
   <div class="panel" data-panel="time">
     <h2>时间系统</h2>
@@ -322,7 +340,7 @@ const K_BOLTZ = 1.380649e-23;  // J/K
 const DEG = Math.PI/180, RAD = 180/Math.PI;
 
 // 标签页
-const defs = [['orbit','轨道基础'],['kepler','开普勒'],['coe','六根数'],['propagate','轨道预报'],['series','批量预报'],['j2','J2摄动'],['tle','TLE解析'],['coord','坐标转换'],['track','跟踪预报'],['multistation','多站可视'],['visualize','跟踪曲线'],['ttc','TT&C参数'],['link','测控链路'],['visible','可视弧段'],['time','时间系统']];
+const defs = [['orbit','轨道基础'],['kepler','开普勒'],['coe','六根数'],['propagate','轨道预报'],['series','批量预报'],['j2','J2摄动'],['tle','TLE解析'],['coord','坐标转换'],['track','跟踪预报'],['multistation','多站可视'],['visualize','跟踪曲线'],['orbit3d','3D轨道'],['ttc','TT&C参数'],['link','测控链路'],['visible','可视弧段'],['time','时间系统']];
 const tabsEl = document.getElementById('tabs');
 defs.forEach(([id,name],i)=>{
   const b = document.createElement('button');
@@ -848,6 +866,82 @@ function calcVisualize(){
   drawChart('chart_el', '仰角 El (°)', els, '#3182ce', 'El (°)');
   drawChart('chart_az', '方位角 Az (°)', azs, '#38a169', 'Az (°)');
   drawChart('chart_rho', '斜距 ρ (km)', rhos, '#d69e2e', 'ρ (km)');
+}
+
+// ========== 3D 轨道可视化 ==========
+let orbit3dScene = null, orbit3dRenderer = null, orbit3dCamera = null;
+function renderOrbit3D(){
+  const container = document.getElementById('orbit3d_canvas');
+  container.innerHTML = '';
+  // 清旧
+  if(orbit3dRenderer){ orbit3dRenderer.dispose(); }
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x000000);
+  const camera = new THREE.PerspectiveCamera(45, container.clientWidth/container.clientHeight, 1, 100000);
+  camera.position.set(12000, 8000, 12000);
+  camera.lookAt(0,0,0);
+  const renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  container.appendChild(renderer.domElement);
+  // 光源
+  scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+  const dir = new THREE.DirectionalLight(0xffffff, 1.0);
+  dir.position.set(10000, 5000, 5000);
+  scene.add(dir);
+  // 地球（半径 R_E=6371km，按比例缩放：1单位=1000km）
+  const scale = 0.001; // 1km -> 0.001 unit
+  const earthGeo = new THREE.SphereGeometry(R_E*scale, 32, 32);
+  const earthMat = new THREE.MeshPhongMaterial({color:0x2266aa, transparent:true, opacity:0.85});
+  scene.add(new THREE.Mesh(earthGeo, earthMat));
+  // 经纬线（简单线框）
+  const earthWire = new THREE.Mesh(
+    new THREE.SphereGeometry(R_E*scale, 16, 12),
+    new THREE.MeshBasicMaterial({color:0x4488cc, wireframe:true, transparent:true, opacity:0.3})
+  );
+  scene.add(earthWire);
+  // 计算轨道
+  const a = val('3d_a'), e = val('3d_e');
+  const inc = val('3d_i')*DEG, Om = val('3d_om')*DEG, w = val('3d_w')*DEG, nu0 = val('3d_nu')*DEG;
+  // 采样轨道点
+  const pts = [];
+  for(let nu=0; nu<=2*Math.PI+0.01; nu+=0.02){
+    const [r,] = coe2rv(a, e, inc, Om, w, nu);
+    pts.push(new THREE.Vector3(r[0]*scale, r[2]*scale, -r[1]*scale)); // 转换：ECI->Three.js（Y为上）
+  }
+  const orbitGeo = new THREE.BufferGeometry().setFromPoints(pts);
+  const orbitMat = new THREE.LineBasicMaterial({color:0xffaa33, linewidth:2});
+  scene.add(new THREE.Line(orbitGeo, orbitMat));
+  // 卫星当前位置
+  const [rs,] = coe2rv(a, e, inc, Om, w, nu0);
+  const satGeo = new THREE.SphereGeometry(10, 16, 16);
+  const satMat = new THREE.MeshBasicMaterial({color:0xff3333});
+  const sat = new THREE.Mesh(satGeo, satMat);
+  sat.position.set(rs[0]*scale, rs[2]*scale, -rs[1]*scale);
+  scene.add(sat);
+  // 简单轨道旋转（鼠标拖拽）
+  let isDragging = false, px=0, py=0, rotY=0, rotX=0.3;
+  container.onmousedown = (ev)=>{isDragging=true; px=ev.clientX; py=ev.clientY;};
+  window.onmousemove = (ev)=>{
+    if(!isDragging) return;
+    rotY += (ev.clientX-px)*0.005;
+    rotX += (ev.clientY-py)*0.005;
+    rotX = Math.max(-1.5, Math.min(1.5, rotX));
+    px=ev.clientX; py=ev.clientY;
+  };
+  window.onmouseup = ()=>{isDragging=false;};
+  container.onwheel = (ev)=>{
+    ev.preventDefault();
+    const s = 1 + ev.deltaY*0.001;
+    camera.position.multiplyScalar(s);
+  };
+  function animate(){
+    requestAnimationFrame(animate);
+    scene.rotation.y = rotY;
+    scene.rotation.x = rotX;
+    renderer.render(scene, camera);
+  }
+  animate();
+  orbit3dScene = scene; orbit3dRenderer = renderer; orbit3dCamera = camera;
 }
 
 // ========== 时间 ==========
