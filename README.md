@@ -10,9 +10,9 @@
 
 **GitHub 仓库**：https://github.com/cooltenghalo/space-caculator
 
-**在线体验**（GitHub Pages）：https://cooltenghalo.github.io/space-caculator/航天测运控计算器.html
+**在线体验**（GitHub Pages）：https://cooltenghalo.github.io/space-caculator/
 
-直接下载 `航天测运控计算器.html` 双击打开，或部署到任何静态托管（GitHub Pages / Vercel / Netlify）。
+直接下载 `index.html` 双击打开，或部署到任何静态托管（GitHub Pages / Vercel / Netlify）。
 
 **无需安装、无需联网（除 Chart.js CDN）、跨平台可用**。
 
@@ -71,14 +71,14 @@
 
 ```
 .
-├── 航天测运控计算器.html   # 主程序（单文件，~800行）
-├── README.md              # 项目说明（本文件）
-└── docs/                  # （可选）截图、使用文档
+├── index.html              # 主程序（单文件，~800行）
+├── README.md               # 项目说明（本文件）
+└── docs/                   # （可选）截图、使用文档
 ```
 
 ## 🛠️ 使用方法
 
-1. 下载 `航天测运控计算器.html`
+1. 下载 `index.html`
 2. 用任意现代浏览器打开（Chrome / Edge / Firefox）
 3. 顶部标签切换模块，输入参数 → 点计算
 
