@@ -2,9 +2,21 @@
 
 > A zero-dependency, single-file calculator for space telemetry, tracking & command (TT&C) formulas. Pure front-end — open it in any browser, no install, no build.
 
+[中文](README.md) | **English**
+
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![HTML](https://img.shields.io/badge/HTML-single%20file-orange.svg)](index.html)
 [![No dependencies](https://img.shields.io/badge/dependencies-zero-green.svg)](#)
+
+## 🖼️ Preview
+
+| Main UI | TLE Parser |
+|:---:|:---:|
+| ![main](docs/main.jpg) | ![tle](docs/tle.jpg) |
+
+| Pass Profile | 3D Orbit |
+|:---:|:---:|
+| ![chart](docs/chart.jpg) | ![orbit3d](docs/orbit3d.jpg) |
 
 ## 🚀 Live Demo & Source
 

@@ -2,9 +2,21 @@
 
 > 一个零依赖、单文件的航天测运控公式计算器，纯前端实现，浏览器打开即用。
 
+**中文** | [English](README_EN.md)
+
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![HTML](https://img.shields.io/badge/HTML-single%20file-orange.svg)](航天测运控计算器.html)
+[![HTML](https://img.shields.io/badge/HTML-single%20file-orange.svg)](index.html)
 [![No dependencies](https://img.shields.io/badge/dependencies-zero-green.svg)](#)
+
+## 🖼️ 效果预览
+
+| 主界面 | TLE 解析 |
+|:---:|:---:|
+| ![main](docs/main.jpg) | ![tle](docs/tle.jpg) |
+
+| 过境曲线 | 3D 轨道可视化 |
+|:---:|:---:|
+| ![chart](docs/chart.jpg) | ![orbit3d](docs/orbit3d.jpg) |
 
 ## 🚀 在线试用
 
