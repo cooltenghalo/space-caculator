@@ -8,6 +8,10 @@
 
 ## 🚀 在线试用
 
+**GitHub 仓库**：https://github.com/cooltenghalo/space-caculator
+
+**在线体验**（GitHub Pages）：https://cooltenghalo.github.io/space-caculator/航天测运控计算器.html
+
 直接下载 `航天测运控计算器.html` 双击打开，或部署到任何静态托管（GitHub Pages / Vercel / Netlify）。
 
 **无需安装、无需联网（除 Chart.js CDN）、跨平台可用**。
